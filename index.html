@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Afet Yönetim Paneli</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet.js for interactive maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <style>
+        /* Custom styles for the application */
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+        .custom-popup .leaflet-popup-content {
+            margin: 10px;
+            font-size: 14px;
+        }
+        .blinking {
+            animation: blink 1.5s infinite;
+        }
+        @keyframes blink {
+            0% { opacity: 1; }
+            50% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+        /* Scrollbar styles */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-100">
+
+    <div class="flex flex-col md:flex-row h-screen">
+        <!-- Map Area -->
+        <main class="w-full md:w-3/4 h-1/2 md:h-full relative">
+            <div id="map"></div>
+            <!-- Action Buttons -->
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] flex space-x-2 bg-white/80 backdrop-blur-sm p-2 rounded-full shadow-lg">
+                <button onclick="openModal('helpRequestModal')" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-full transition-transform transform hover:scale-105 shadow-md flex items-center space-x-2">
+                    <i class="fa-solid fa-hand-holding-hand"></i> <span>Yardım Çağır</span>
+                </button>
+                <button onclick="openModal('aidStationModal')" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-full transition-transform transform hover:scale-105 shadow-md flex items-center space-x-2">
+                    <i class="fa-solid fa-house-medical"></i> <span>Yardım Noktası Ekle</span>
+                </button>
+                <button onclick="openModal('supplyNeedModal')" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-full transition-transform transform hover:scale-105 shadow-md flex items-center space-x-2">
+                    <i class="fa-solid fa-box-open"></i> <span>Malzeme Talebi</span>
+                </button>
+            </div>
+        </main>
+
+        <!-- Side Panel -->
+        <aside class="w-full md:w-1/4 h-1/2 md:h-full bg-white shadow-lg flex flex-col">
+            <div class="p-4 border-b">
+                <h1 class="text-xl font-bold text-gray-800">Afet Yönetim Paneli</h1>
+                <p class="text-sm text-gray-500">Anlık Durum ve Koordinasyon</p>
+            </div>
+            
+            <!-- Tabs -->
+            <div class="flex border-b">
+                <button id="tab-needs" onclick="switchTab('needs')" class="flex-1 p-3 text-sm font-semibold text-center border-b-2 border-blue-500 text-blue-600">
+                    <i class="fa-solid fa-list-check mr-2"></i>İhtiyaç Listesi
+                </button>
+                <button id="tab-chat" onclick="switchTab('chat')" class="flex-1 p-3 text-sm font-semibold text-center text-gray-500">
+                    <i class="fa-solid fa-comments mr-2"></i>Ekip Sohbeti
+                </button>
+            </div>
+
+            <!-- Needs List Panel -->
+            <div id="panel-needs" class="flex-grow overflow-y-auto p-2 custom-scrollbar">
+                <!-- Dynamic content will be injected here -->
+            </div>
+
+            <!-- Chat Panel -->
+            <div id="panel-chat" class="hidden flex-grow flex flex-col">
+                <div id="chat-messages" class="flex-grow p-4 overflow-y-auto custom-scrollbar space-y-4">
+                    <!-- Sample messages -->
+                    <div class="flex items-start gap-2.5">
+                        <div class="flex flex-col w-full max-w-[320px] leading-1.5 p-3 border-gray-200 bg-gray-100 rounded-e-xl rounded-es-xl">
+                            <div class="flex items-center space-x-2 rtl:space-x-reverse mb-1">
+                                <span class="text-sm font-semibold text-gray-900">Ayşe Yılmaz</span>
+                                <span class="text-xs font-normal text-gray-500">11:45</span>
+                            </div>
+                            <p class="text-sm font-normal py-2 text-gray-900">A Bölgesi'ne ulaştık, 2 acil tıbbi yardıma ihtiyacı olan var. Ambulans yönlendirebilir misiniz?</p>
+                        </div>
+                    </div>
+                     <div class="flex items-start gap-2.5 justify-end">
+                        <div class="flex flex-col w-full max-w-[320px] leading-1.5 p-3 border-blue-200 bg-blue-100 rounded-s-xl rounded-ee-xl">
+                            <div class="flex items-center space-x-2 rtl:space-x-reverse mb-1 justify-end">
+                                <span class="text-sm font-semibold text-gray-900">Merkez Kriz Masası</span>
+                                <span class="text-xs font-normal text-gray-500">11:46</span>
+                            </div>
+                            <p class="text-sm font-normal py-2 text-gray-900">Anlaşıldı, en yakın sağlık ekibi 10 dakika içinde bölgede olacak.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-4 border-t flex">
+                    <input type="text" id="chat-input" placeholder="Mesajınızı yazın..." class="w-full px-3 py-2 border rounded-l-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button class="bg-blue-500 text-white px-4 py-2 rounded-r-md hover:bg-blue-600"><i class="fa-solid fa-paper-plane"></i></button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Modals -->
+    <!-- Help Request Modal -->
+    <div id="helpRequestModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] hidden">
+        <div class="bg-white rounded-lg p-8 shadow-2xl w-full max-w-md m-4">
+            <h2 class="text-2xl font-bold mb-4 text-red-600">Acil Yardım Talebi</h2>
+            <form id="helpRequestForm">
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="hr_name">Ad Soyad (isteğe bağlı)</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="hr_name" type="text" placeholder="Adınız Soyadınız">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="hr_people">Kişi Sayısı</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="hr_people" type="number" placeholder="Yardıma ihtiyacı olan kişi sayısı" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="hr_description">Durum Açıklaması</label>
+                    <textarea class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="hr_description" rows="3" placeholder="Örn: Enkaz altındayız, su ve gıda ihtiyacımız var." required></textarea>
+                </div>
+                <p class="text-sm text-gray-500 mb-4">Konumunuz haritadan otomatik olarak alınacaktır.</p>
+                <div class="flex items-center justify-between">
+                    <button class="bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline" type="submit">
+                        Yardım Talebi Gönder
+                    </button>
+                    <button class="text-gray-500 hover:text-gray-700" type="button" onclick="closeModal('helpRequestModal')">
+                        İptal
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Other Modals: Aid Station & Supply Need -->
+    <!-- Aid Station Modal -->
+    <div id="aidStationModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] hidden">
+        <div class="bg-white rounded-lg p-8 shadow-2xl w-full max-w-md m-4">
+            <h2 class="text-2xl font-bold mb-4 text-green-600">Yardım Dağıtım Noktası Ekle</h2>
+            <form id="aidStationForm">
+                 <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="as_name">Nokta Adı</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="as_name" type="text" placeholder="Örn: Ataşehir Gönüllüleri Çadırı" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="as_supplies">Sağlanan Malzemeler</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="as_supplies" type="text" placeholder="Örn: Sıcak yemek, battaniye, su" required>
+                </div>
+                <p class="text-sm text-gray-500 mb-4">Konumunuz haritadan otomatik olarak alınacaktır.</p>
+                <div class="flex items-center justify-between">
+                    <button class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded" type="submit">
+                        Noktayı Ekle
+                    </button>
+                    <button class="text-gray-500 hover:text-gray-700" type="button" onclick="closeModal('aidStationModal')">
+                        İptal
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Supply Need Modal -->
+    <div id="supplyNeedModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] hidden">
+        <div class="bg-white rounded-lg p-8 shadow-2xl w-full max-w-md m-4">
+            <h2 class="text-2xl font-bold mb-4 text-blue-600">Malzeme İhtiyaç Talebi</h2>
+            <form id="supplyNeedForm">
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="sn_item">İhtiyaç Duyulan Malzeme</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="sn_item" type="text" placeholder="Örn: Bebek bezi, konserve gıda" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="sn_quantity">Miktar</label>
+                    <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700" id="sn_quantity" type="text" placeholder="Örn: 100 koli, 50 adet" required>
+                </div>
+                 <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="sn_urgency">Aciliyet</label>
+                    <select id="sn_urgency" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700">
+                        <option value="Çok Acil">Çok Acil</option>
+                        <option value="Acil">Acil</option>
+                        <option value="Normal">Normal</option>
+                    </select>
+                </div>
+                <p class="text-sm text-gray-500 mb-4">Konumunuz haritadan otomatik olarak alınacaktır.</p>
+                <div class="flex items-center justify-between">
+                    <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded" type="submit">
+                        Talep Oluştur
+                    </button>
+                    <button class="text-gray-500 hover:text-gray-700" type="button" onclick="closeModal('supplyNeedModal')">
+                        İptal
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+<script>
+    // --- MAP INITIALIZATION ---
+    const map = L.map('map').setView([41.015137, 28.979530], 10); // Centered on Istanbul
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+    // --- MOCK DATA (In a real app, this would come from a database) ---
+    let helpRequests = [
+        { id: 1, lat: 41.025, lng: 29.00, name: "Ali Veli", people: 4, description: "Binada mahsur kaldık, acil gıda ve suya ihtiyacımız var.", status: 'open' },
+        { id: 2, lat: 40.98, lng: 29.05, name: "Gizli", people: 1, description: "Tıbbi yardıma ihtiyacım var, diyabet hastasıyım.", status: 'open' }
+    ];
+    let aidStations = [
+        { id: 101, lat: 41.04, lng: 28.95, name: "Beşiktaş Belediyesi Yardım Çadırı", supplies: "Sıcak Çorba, Battaniye" },
+        { id: 102, lat: 40.99, lng: 29.10, name: "Kadıköy Gönüllü Evi", supplies: "Gıda, Giysi, Hijyen Malzemeleri" }
+    ];
+    let supplyNeeds = [
+        { id: 201, lat: 41.00, lng: 28.98, item: "Çocuk Maması", quantity: "50 Kutu", urgency: "Çok Acil", status: 'open' },
+        { id: 202, lat: 40.97, lng: 29.02, item: "Powerbank", quantity: "20 Adet", urgency: "Acil", status: 'open' }
+    ];
+    
+    // --- GLOBAL VARIABLES ---
+    const markerLayers = L.layerGroup().addTo(map);
+    let currentUserPosition = null;
+
+    // --- MAP FUNCTIONS ---
+    function createCustomIcon(icon, color, extraClass = '') {
+        return L.divIcon({
+            html: `<i class="${icon} ${color} ${extraClass}" style="font-size: 24px; text-shadow: 0 0 3px #000;"></i>`,
+            className: 'bg-transparent border-0',
+            iconSize: [24, 24],
+            iconAnchor: [12, 24],
+            popupAnchor: [0, -24]
+        });
+    }
+
+    const icons = {
+        help: createCustomIcon('fa-solid fa-person-circle-exclamation', 'text-red-500', 'blinking'),
+        aid: createCustomIcon('fa-solid fa-house-medical-circle-check', 'text-green-600'),
+        supply: createCustomIcon('fa-solid fa-box', 'text-blue-500')
+    };
+    
+    function renderMarkers() {
+        markerLayers.clearLayers();
+
+        helpRequests.forEach(req => {
+            const popupContent = `
+                <div class="custom-popup">
+                    <h3 class="font-bold text-red-600">Yardım Talebi</h3>
+                    <p><b>Kişi Sayısı:</b> ${req.people}</p>
+                    <p><b>Açıklama:</b> ${req.description}</p>
+                </div>
+            `;
+            L.marker([req.lat, req.lng], { icon: icons.help }).addTo(markerLayers).bindPopup(popupContent);
+        });
+
+        aidStations.forEach(station => {
+            const popupContent = `
+                <div class="custom-popup">
+                    <h3 class="font-bold text-green-600">${station.name}</h3>
+                    <p><b>Malzemeler:</b> ${station.supplies}</p>
+                </div>
+            `;
+            L.marker([station.lat, station.lng], { icon: icons.aid }).addTo(markerLayers).bindPopup(popupContent);
+        });
+
+        supplyNeeds.forEach(need => {
+            const popupContent = `
+                 <div class="custom-popup">
+                    <h3 class="font-bold text-blue-600">Malzeme İhtiyacı</h3>
+                    <p><b>Malzeme:</b> ${need.item}</p>
+                    <p><b>Miktar:</b> ${need.quantity}</p>
+                    <p><b>Aciliyet:</b> <span class="font-bold text-red-500">${need.urgency}</span></p>
+                </div>
+            `;
+            L.marker([need.lat, need.lng], { icon: icons.supply }).addTo(markerLayers).bindPopup(popupContent);
+        });
+    }
+
+    // --- SIDE PANEL FUNCTIONS ---
+    function renderNeedsList() {
+        const container = document.getElementById('panel-needs');
+        container.innerHTML = '';
+        
+        const allNeeds = [...helpRequests, ...supplyNeeds].sort((a,b) => (b.urgency === "Çok Acil" ? 1 : -1));
+
+        if (allNeeds.length === 0) {
+            container.innerHTML = '<p class="text-center text-gray-500 p-4">Aktif ihtiyaç talebi bulunmuyor.</p>';
+            return;
+        }
+
+        allNeeds.forEach(item => {
+            const isHelpRequest = 'people' in item;
+            const card = document.createElement('div');
+            card.className = `p-3 mb-2 rounded-lg border-l-4 ${isHelpRequest ? 'border-red-500 bg-red-50' : 'border-blue-500 bg-blue-50'} shadow-sm`;
+            
+            let content = '';
+            if (isHelpRequest) {
+                content = `
+                    <p class="font-bold text-sm text-red-800">Acil Yardım Talebi</p>
+                    <p class="text-xs text-gray-600">${item.description}</p>
+                    <p class="text-xs mt-1"><b>Kişi Sayısı:</b> ${item.people}</p>
+                `;
+            } else {
+                 content = `
+                    <p class="font-bold text-sm text-blue-800">Malzeme İhtiyacı (${item.urgency})</p>
+                    <p class="text-xs text-gray-600">${item.item} - <b>${item.quantity}</b></p>
+                `;
+            }
+
+            card.innerHTML = content + `<button class="text-xs text-green-600 hover:underline mt-2" onclick="resolveNeed(${item.id}, ${isHelpRequest})">Tamamlandı Olarak İşaretle</button>`;
+            container.appendChild(card);
+        });
+    }
+
+    function resolveNeed(id, isHelpRequest) {
+        // This is a simulation. In a real app, you'd update the database.
+        console.log(`Resolving need ID: ${id}`);
+        if(isHelpRequest) {
+            helpRequests = helpRequests.filter(item => item.id !== id);
+        } else {
+            supplyNeeds = supplyNeeds.filter(item => item.id !== id);
+        }
+        renderMarkers();
+        renderNeedsList();
+    }
+    
+    // --- UI & MODAL FUNCTIONS ---
+    function switchTab(tabName) {
+        const needsPanel = document.getElementById('panel-needs');
+        const chatPanel = document.getElementById('panel-chat');
+        const needsTab = document.getElementById('tab-needs');
+        const chatTab = document.getElementById('tab-chat');
+
+        if (tabName === 'needs') {
+            needsPanel.classList.remove('hidden');
+            chatPanel.classList.add('hidden');
+            needsTab.classList.add('border-blue-500', 'text-blue-600');
+            needsTab.classList.remove('text-gray-500');
+            chatTab.classList.remove('border-blue-500', 'text-blue-600');
+            chatTab.classList.add('text-gray-500');
+        } else {
+            needsPanel.classList.add('hidden');
+            chatPanel.classList.remove('hidden');
+            chatPanel.classList.add('flex', 'flex-col');
+            chatTab.classList.add('border-blue-500', 'text-blue-600');
+            chatTab.classList.remove('text-gray-500');
+            needsTab.classList.remove('border-blue-500', 'text-blue-600');
+            needsTab.classList.add('text-gray-500');
+        }
+    }
+
+    function openModal(modalId) {
+        if (!currentUserPosition) {
+            alert("Lütfen önce konum erişimine izin verin. Konumunuz tespit edilmeye çalışılıyor.");
+            return;
+        }
+        document.getElementById(modalId).classList.remove('hidden');
+    }
+
+    function closeModal(modalId) {
+        document.getElementById(modalId).classList.add('hidden');
+    }
+
+    // --- FORM SUBMISSIONS ---
+    document.getElementById('helpRequestForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const newRequest = {
+            id: Date.now(),
+            lat: currentUserPosition.lat,
+            lng: currentUserPosition.lng,
+            name: document.getElementById('hr_name').value || "Bilinmiyor",
+            people: parseInt(document.getElementById('hr_people').value),
+            description: document.getElementById('hr_description').value,
+            status: 'open'
+        };
+        helpRequests.push(newRequest);
+        renderMarkers();
+        renderNeedsList();
+        closeModal('helpRequestModal');
+        this.reset();
+        alert('Yardım talebiniz başarıyla gönderildi.');
+    });
+
+    document.getElementById('aidStationForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const newStation = {
+            id: Date.now(),
+            lat: currentUserPosition.lat,
+            lng: currentUserPosition.lng,
+            name: document.getElementById('as_name').value,
+            supplies: document.getElementById('as_supplies').value
+        };
+        aidStations.push(newStation);
+        renderMarkers();
+        closeModal('aidStationModal');
+        this.reset();
+    });
+
+    document.getElementById('supplyNeedForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const newNeed = {
+            id: Date.now(),
+            lat: currentUserPosition.lat,
+            lng: currentUserPosition.lng,
+            item: document.getElementById('sn_item').value,
+            quantity: document.getElementById('sn_quantity').value,
+            urgency: document.getElementById('sn_urgency').value,
+            status: 'open'
+        };
+        supplyNeeds.push(newNeed);
+        renderMarkers();
+        renderNeedsList();
+        closeModal('supplyNeedModal');
+        this.reset();
+    });
+
+
+    // --- INITIALIZATION ---
+    window.onload = () => {
+        // Get user's location
+        navigator.geolocation.getCurrentPosition(position => {
+            const { latitude, longitude } = position.coords;
+            currentUserPosition = { lat: latitude, lng: longitude };
+            map.setView([latitude, longitude], 13);
+            L.marker([latitude, longitude], { 
+                icon: createCustomIcon('fa-solid fa-street-view', 'text-yellow-500') 
+            }).addTo(map).bindPopup("<b>Buradasınız</b>").openPopup();
+        }, () => {
+            alert("Konum bilgisi alınamadı. Uygulama varsayılan konumda başlatıldı.");
+        });
+
+        renderMarkers();
+        renderNeedsList();
+    };
+</script>
+
+</body>
+</html>
